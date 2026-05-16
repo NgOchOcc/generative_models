@@ -1,0 +1,142 @@
+DIFFUSION MODEL TRAINING - PROJECT STRUCTURE
+=============================================
+
+diffusion_models/
+│
+├── config/                          # Configuration Module
+│   ├── __init__.py
+│   └── config.py                   # All hyperparameters (EDIT THIS TO CUSTOMIZE)
+│
+├── src/                             # Source Code
+│   ├── __init__.py
+│   ├── dataset.py                  # Load images from HuggingFace datasets
+│   ├── model.py                    # Pretrained UNet + Noise Scheduler
+│   ├── trainer.py                  # Training loop logic
+│   └── utils.py                    # Helper functions
+│
+├── train.py                         # MAIN ENTRY POINT (python train.py)
+├── inference.py                     # Generate images from trained model
+│
+├── requirements.txt                 # Python dependencies
+├── README.md                        # Getting started guide
+├── GUIDE.md                         # Quick reference & tips
+└── PROJECT_STRUCTURE.txt           # This file
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+KEY FEATURES
+============
+
+✓ Clean, simple structure - easy to understand and modify
+✓ Pretrained UNet from diffusers library
+✓ HuggingFace datasets integration
+✓ Automatic checkpoint saving
+✓ Progress tracking with tqdm
+✓ Gradient clipping and AdamW optimizer
+✓ Reproducible with fixed random seeds
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HOW TO USE
+==========
+
+1. Install:
+   pip install -r requirements.txt
+
+2. Train (uses default config):
+   python train.py
+
+3. Customize training (edit config/config.py):
+   - Change dataset
+   - Adjust batch size, learning rate
+   - Modify number of epochs
+   - Set image size
+
+4. Generate images (after training):
+   python inference.py
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FILE PURPOSES
+=============
+
+config/config.py
+  - All hyperparameters in one place
+  - Easy to modify - just change values
+  - Includes validation
+
+src/dataset.py
+  - Loads images from HuggingFace datasets
+  - Resizes images to target size
+  - Normalizes to [-1, 1]
+
+src/model.py
+  - Loads pretrained UNet
+  - Manages noise scheduler
+  - Adds noise to images
+
+src/trainer.py
+  - Implements training loop
+  - Forward pass: predict noise
+  - Backward pass: update weights
+  - Saves checkpoints automatically
+
+src/utils.py
+  - Set random seeds for reproducibility
+  - Get device (GPU/CPU)
+  - Print system information
+
+train.py
+  - Orchestrates everything
+  - Loads config
+  - Creates dataset, model, trainer
+  - Starts training
+
+inference.py
+  - Generate images from trained model
+  - Load checkpoint
+  - Use diffusion pipeline
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DEFAULT SETTINGS
+================
+
+Dataset        : smithsonian butterflies
+Image Size     : 64x64 pixels
+Batch Size     : 16
+Epochs         : 100
+Learning Rate  : 1e-4
+Optimizer      : AdamW
+Save Checkpoint: Every 500 steps
+Device         : GPU (if available)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+TRAINING PROCESS OVERVIEW
+=========================
+
+For each image in training data:
+  1. Load image from dataset
+  2. Add random noise (forward diffusion)
+  3. Pass noisy image to UNet with timestep
+  4. UNet predicts the noise
+  5. Compare predicted vs actual noise (MSE loss)
+  6. Backpropagation to update weights
+
+Repeat for all images, all epochs.
+Save checkpoints every N steps.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+QUICK TIPS
+==========
+
+→ To train faster: reduce batch_size, image_size, or num_epochs
+→ Out of memory: reduce batch_size or image_size
+→ Change dataset: modify config.dataset_name
+→ Resume training: call trainer.load_checkpoint() before trainer.train()
+→ Use CPU: set config.device = "cpu"
+→ Check GPU: python -c "import torch; print(torch.cuda.is_available())"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
