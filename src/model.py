@@ -1,35 +1,139 @@
 """
-Model initialization and setup for diffusion training.
-Uses pretrained UNet from diffusers library.
+Generic diffusion model wrapper supporting multiple scheduler types.
+Works with any diffusers scheduler (DDPM, DDIM, PNDM, etc).
 """
-from typing import Tuple
+from abc import ABC, abstractmethod
+from typing import Dict, Optional, Tuple
 
 import torch
-from diffusers import DDPMScheduler, UNet2DModel, DiffusionPipeline
+from diffusers import (
+    DDPMScheduler,
+    DDIMScheduler,
+    PNDMScheduler,
+    UnCLIPImageNormalizer,
+    UNet2DModel,
+)
 from torch import nn
+
+
+class DiffusionScheduler(ABC):
+    """Abstract base class for diffusion schedulers"""
+
+    @abstractmethod
+    def add_noise(
+        self, original: torch.Tensor, noise: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        """Add noise to original signal at given timesteps"""
+        pass
+
+    @abstractmethod
+    def scale_model_input(
+        self, sample: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        """Scale model input (identity for most schedulers)"""
+        pass
+
+    @abstractmethod
+    def get_timesteps(self, device: torch.device) -> torch.Tensor:
+        """Get all available timesteps"""
+        pass
+
+    @abstractmethod
+    def __len__(self) -> int:
+        """Number of diffusion steps"""
+        pass
+
+
+class DDPMWrapper(DiffusionScheduler):
+    """DDPM (Denoising Diffusion Probabilistic Models) scheduler"""
+
+    def __init__(self):
+        self.scheduler = DDPMScheduler()
+
+    def add_noise(
+        self, original: torch.Tensor, noise: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        return self.scheduler.add_noise(original, noise, timesteps)
+
+    def scale_model_input(
+        self, sample: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        return sample
+
+    def get_timesteps(self, device: torch.device) -> torch.Tensor:
+        return torch.arange(len(self.scheduler), device=device)
+
+    def __len__(self) -> int:
+        return self.scheduler.config.num_train_timesteps
+
+
+class DDIMWrapper(DiffusionScheduler):
+    """DDIM (Denoising Diffusion Implicit Models) scheduler"""
+
+    def __init__(self):
+        self.scheduler = DDIMScheduler()
+
+    def add_noise(
+        self, original: torch.Tensor, noise: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        return self.scheduler.add_noise(original, noise, timesteps)
+
+    def scale_model_input(
+        self, sample: torch.Tensor, timesteps: torch.Tensor
+    ) -> torch.Tensor:
+        return sample
+
+    def get_timesteps(self, device: torch.device) -> torch.Tensor:
+        return torch.arange(len(self.scheduler), device=device)
+
+    def __len__(self) -> int:
+        return self.scheduler.config.num_train_timesteps
 
 
 class DiffusionModel:
     """
-    Wrapper for diffusion model components.
-    Manages UNet, noise scheduler, and related operations.
+    Generic diffusion model wrapper.
+    Supports multiple scheduler types and configurations.
     """
 
-    def __init__(self, model_name: str = "google/ddpm-cifar10-32"):
+    # Supported schedulers
+    SCHEDULERS = {
+        "ddpm": DDPMWrapper,
+        "ddim": DDIMWrapper,
+    }
+
+    def __init__(
+        self,
+        model_name: str = "google/ddpm-cifar10-32",
+        scheduler_type: str = "ddpm",
+    ):
         """
-        Initialize diffusion model components.
+        Initialize diffusion model.
 
         Args:
-            model_name: Pretrained model identifier from diffusers
+            model_name: Pretrained UNet model identifier from diffusers
+            scheduler_type: Type of scheduler ("ddpm", "ddim", etc)
         """
         self.model_name = model_name
+        self.scheduler_type = scheduler_type.lower()
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        # Load pretrained model
+        # Validate scheduler type
+        if self.scheduler_type not in self.SCHEDULERS:
+            raise ValueError(
+                f"Unknown scheduler: {scheduler_type}. "
+                f"Supported: {list(self.SCHEDULERS.keys())}"
+            )
+
+        # Load UNet
         self.unet = UNet2DModel.from_pretrained(model_name).to(self.device)
-        self.noise_scheduler = DDPMScheduler.from_pretrained(model_name)
+
+        # Load scheduler
+        scheduler_class = self.SCHEDULERS[self.scheduler_type]
+        self.scheduler = scheduler_class()
 
         print(f"Loaded model: {model_name}")
+        print(f"Scheduler: {self.scheduler_type.upper()}")
         print(f"Device: {self.device}")
         print(f"UNet parameters: {self._count_parameters():,}")
 
@@ -41,12 +145,12 @@ class DiffusionModel:
         """Get UNet model for training"""
         return self.unet
 
-    def get_scheduler(self) -> DDPMScheduler:
-        """Get noise scheduler"""
-        return self.noise_scheduler
+    def get_scheduler(self) -> DiffusionScheduler:
+        """Get scheduler"""
+        return self.scheduler
 
     def get_device(self) -> torch.device:
-        """Get device for model"""
+        """Get device"""
         return self.device
 
     def add_noise(
@@ -55,7 +159,7 @@ class DiffusionModel:
         timesteps: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
-        Add noise to images according to noise schedule.
+        Add noise to images.
 
         Args:
             images: Batch of images [B, C, H, W]
@@ -65,18 +169,22 @@ class DiffusionModel:
             Tuple of (noisy_images, noise)
         """
         noise = torch.randn_like(images)
-        noisy_images = self.noise_scheduler.add_noise(images, noise, timesteps)
+        noisy_images = self.scheduler.add_noise(images, noise, timesteps)
         return noisy_images, noise
 
 
-def create_model(model_name: str = "google/ddpm-cifar10-32") -> DiffusionModel:
+def create_model(
+    model_name: str = "google/ddpm-cifar10-32",
+    scheduler_type: str = "ddpm",
+) -> DiffusionModel:
     """
-    Create and initialize diffusion model.
+    Create diffusion model.
 
     Args:
         model_name: Pretrained model identifier
+        scheduler_type: Scheduler type ("ddpm", "ddim")
 
     Returns:
         DiffusionModel instance
     """
-    return DiffusionModel(model_name)
+    return DiffusionModel(model_name, scheduler_type)

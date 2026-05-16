@@ -1,10 +1,10 @@
 """
-Training loop for diffusion models.
-Clean and straightforward training logic.
+Generic training loop for diffusion models.
+Supports any diffusion model type with evaluation.
 """
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import torch
 import torch.nn.functional as F
@@ -17,34 +17,36 @@ from src.model import DiffusionModel
 
 class Trainer:
     """
-    Handles training loop for diffusion models.
+    Generic trainer for diffusion models.
+    Supports multiple model types, checkpointing, and evaluation.
     """
 
     def __init__(
         self,
         model: DiffusionModel,
-        dataloader: DataLoader,
+        train_dataloader: DataLoader,
         learning_rate: float = 1e-4,
         weight_decay: float = 0.0,
         checkpoint_dir: str = "./checkpoints",
-        log_dir: str = "./logs",
+        eval_callback: Optional[Callable] = None,
     ):
         """
         Initialize trainer.
 
         Args:
             model: DiffusionModel instance
-            dataloader: Training dataloader
+            train_dataloader: Training dataloader
             learning_rate: Learning rate for optimizer
             weight_decay: Weight decay for regularization
             checkpoint_dir: Directory to save checkpoints
-            log_dir: Directory for logs
+            eval_callback: Optional callback for evaluation
         """
         self.model = model
-        self.dataloader = dataloader
+        self.train_dataloader = train_dataloader
         self.device = model.get_device()
         self.unet = model.get_unet()
         self.noise_scheduler = model.get_scheduler()
+        self.eval_callback = eval_callback
 
         # Optimizer
         self.optimizer = AdamW(
@@ -61,7 +63,7 @@ class Trainer:
         self.global_step = 0
         self.epoch = 0
 
-        print(f"Trainer initialized")
+        print(f"Trainer initialized for {model.scheduler_type.upper()}")
         print(f"Checkpoint dir: {self.checkpoint_dir}")
 
     def train_step(self, batch: dict) -> float:
@@ -107,16 +109,19 @@ class Trainer:
         num_epochs: int,
         save_every_n_steps: int = 500,
         log_every_n_steps: int = 100,
+        eval_every_n_steps: int = 1000,
     ):
         """
-        Full training loop.
+        Full training loop with optional evaluation.
 
         Args:
             num_epochs: Number of training epochs
             save_every_n_steps: Save checkpoint every N steps
             log_every_n_steps: Log metrics every N steps
+            eval_every_n_steps: Run evaluation every N steps
         """
         print(f"\nStarting training for {num_epochs} epochs...")
+        print(f"Model: {self.model.scheduler_type.upper()}")
 
         self.unet.train()
 
@@ -126,7 +131,7 @@ class Trainer:
             num_batches = 0
 
             progress_bar = tqdm(
-                self.dataloader,
+                self.train_dataloader,
                 desc=f"Epoch {epoch + 1}/{num_epochs}",
             )
 
@@ -140,6 +145,11 @@ class Trainer:
                 if self.global_step % log_every_n_steps == 0:
                     avg_loss = epoch_loss / num_batches
                     progress_bar.set_postfix({"loss": f"{avg_loss:.4f}"})
+
+                # Evaluation callback
+                if self.eval_callback and self.global_step % eval_every_n_steps == 0:
+                    print(f"\nRunning evaluation at step {self.global_step}...")
+                    self.eval_callback(self.global_step)
 
                 # Save checkpoint
                 if self.global_step % save_every_n_steps == 0:
