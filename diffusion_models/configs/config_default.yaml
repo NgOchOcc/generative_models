@@ -1,0 +1,64 @@
+# Default configuration for diffusion models
+
+# Model configuration
+model:
+  type: 'ddpm'  # Choose from: 'ddpm', 'ddim', 'edm'
+  input_channels: 3
+  output_channels: 3
+  image_size: 32
+  hidden_dims: [64, 128, 256, 512]
+  time_emb_dim: 128
+  num_heads: 8
+  num_residual_blocks: 2
+  attention_at_resolutions: [16, 8]
+
+# Diffusion configuration
+diffusion:
+  num_timesteps: 1000
+  schedule_type: 'cosine'  # Choose from: 'linear', 'cosine', 'sqrt'
+  beta_min: 0.0001
+  beta_max: 0.02
+  s: 0.008  # For cosine schedule
+
+# Training configuration
+training:
+  num_epochs: 100
+  batch_size: 32
+  learning_rate: 0.0001
+  weight_decay: 0.0
+  warmup_steps: 5000
+  ema_decay: 0.9999
+  gradient_clip: 1.0
+  save_interval: 10  # Save checkpoint every N epochs
+  eval_interval: 5   # Evaluate every N epochs
+
+# Data configuration
+data:
+  dataset: 'cifar10'  # Choose from: 'cifar10', 'mnist', 'synthetic', 'image_dir'
+  data_path: './data'
+  num_workers: 4
+  normalize: true
+  augment: true
+  image_size: 32
+
+# Loss configuration
+loss:
+  type: 'mse'  # Choose from: 'mse', 'l1', 'huber', 'vlb'
+  use_variance_weighting: true
+
+# Sampling configuration
+sampling:
+  num_samples: 64
+  num_steps: 1000
+  eta: 0.0  # For DDIM: 0 = deterministic, 1 = stochastic
+
+# Device configuration
+device: 'cuda'  # 'cuda' or 'cpu'
+seed: 42
+
+# Logging configuration
+logging:
+  log_dir: './logs'
+  log_interval: 100  # Log every N steps
+  use_tensorboard: true
+  checkpoint_dir: './checkpoints'
